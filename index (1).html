@@ -1,0 +1,824 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>威序刮刮樂</title>
+  <style>
+    /* ================= 基礎排版 ================= */
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #f4f4f9; text-align: center; margin: 0; padding: 10px; padding-bottom: 80px; }
+    .container { max-width: 600px; margin: auto; background: white; padding: 15px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+    .hidden { display: none !important; }
+    
+    header { display: flex; justify-content: space-between; align-items: center; background: #333; color: white; padding: 10px; border-radius: 5px; margin-bottom: 15px; font-size: 14px; }
+    button { padding: 8px 10px; border: none; border-radius: 5px; cursor: pointer; background: #007bff; color: white; font-size: 14px; margin: 3px; font-weight: bold; transition: 0.2s; }
+    button:hover { background: #0056b3; }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    
+    /* ================= 導覽列與區塊 ================= */
+    .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; background: #222; display: flex; justify-content: space-around; box-shadow: 0 -2px 10px rgba(0,0,0,0.3); z-index: 1000; }
+    .bottom-nav button { margin: 0; flex: 1; padding: 12px 0; background: transparent; color: white; border-radius: 0; font-size: 13px; border-right: 1px solid #444; }
+    .bottom-nav button:hover { background: #555; color: #ffeb3b; }
+    
+    .section { margin-top: 15px; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #fafafa; }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #ddd; background: #fff; margin-bottom: 5px; border-radius: 5px; font-size: 14px; }
+    .profile-box { text-align: left; background: #fff; padding: 12px; border-radius: 5px; margin-bottom: 10px; border: 1px solid #ddd; }
+    
+    /* ================= 刮刮樂畫布 ================= */
+    #ticket-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+    .ticket-option { background: linear-gradient(135deg, #f6d365 0%, #fda085 100%); border: 2px dashed #fff; border-radius: 8px; width: calc(20% - 8px); min-width: 50px; height: 70px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; color: #c72a2a; cursor: pointer; }
+    #scratch-wrapper { position: relative; width: 300px; height: 150px; margin: 15px auto; border-radius: 10px; user-select: none; z-index: 10; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    #scratch-result { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; background: #ffeb3b; border-radius: 10px; border: 2px solid #ff9800; color: #333; z-index: 1; }
+    #scratch-canvas { position: absolute; top: 0; left: 0; border-radius: 10px; cursor: crosshair; touch-action: none; z-index: 2; }
+    
+    /* ================= 文字與特效 ================= */
+    .vip-badge { display: inline-block; padding: 2px 6px; border-radius: 10px; font-size: 11px; color: white; }
+    .vip-iron { background: #7f8c8d; } .vip-silver { background: #bdc3c7; color: #333; } .vip-gold { background: #f1c40f; color: #333; }
+    .text-red { color: #dc3545; } .text-green { color: #28a745; }
+    
+    #chat-messages { height: 250px; overflow-y: auto; background: #e5ddd5; border-radius: 5px; padding: 10px; text-align: left; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .sys-broadcast { background: linear-gradient(to right, #ffd700, #ff8c00); color: #000; padding: 6px; border-radius: 5px; font-weight: bold; text-align: center; }
+    
+    /* 變更為怪盜被通緝的深色風格 */
+    .jail-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 10, 40, 0.95); color: #ffeb3b; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; z-index: 100; border-radius: 5px; flex-direction: column; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div id="auth-section">
+    <h2>歡迎光臨，威序刮刮樂</h2>
+    <input type="text" id="username" placeholder="帳號/名字" style="padding:8px; width:80%; margin-bottom:10px;"><br>
+    <input type="password" id="password" placeholder="密碼" style="padding:8px; width:80%; margin-bottom:10px;"><br>
+    <button onclick="window.auth('login')" style="width:40%;">登入</button> 
+    <button onclick="window.auth('register')" style="width:40%; background:#28a745;">註冊</button>
+  </div>
+
+  <div id="game-section" class="hidden">
+    <header>
+      <span><span id="user-display"></span> <span id="vip-display" class="vip-badge"></span></span>
+      <span>💰 $<span id="balance">0</span></span>
+    </header>
+
+    <div id="scratch-area" class="section" style="position:relative;">
+      
+      <div id="jail-mask" class="jail-overlay hidden">
+        <div>🚓 遭到警方全面通緝 🚓</div>
+        <div style="font-size:16px; color:white; margin-top:10px;">避風頭倒數: <span id="jail-timer"></span></div>
+      </div>
+
+      <h3 id="scratch-title" style="margin-top:0;">挑選一張幸運刮刮樂！</h3>
+      <div id="ticket-grid"></div>
+      
+      <div id="scratch-wrapper" class="hidden">
+        <div id="scratch-result">讀取中...</div>
+        <canvas id="scratch-canvas" width="300" height="150"></canvas>
+      </div>
+      
+      <p id="cooldown-text" class="hidden text-red">下次可刮: <span id="timer"></span></p>
+      <button onclick="window.buyRound()" style="background:#17a2b8; width:80%;">花 $100 買一局</button>
+
+      <div id="claim-area" class="hidden" style="margin-top:10px;">
+        <h3>🎉 中獎: $<span id="win-amount">0</span></h3>
+        <button onclick="window.claimPrize()" style="background:#28a745; width:80%;">領取獎金</button>
+      </div>
+
+      <div id="boss-area" class="hidden" style="background:#4a148c; padding:15px; border-radius:8px; margin-top:20px; color:white;">
+        <h3 style="margin-top:0; color:#ea80fc;">🐉 世界 BOSS 入侵！</h3>
+        <p>血量: <strong style="color:#ff5252;"><span id="boss-hp">0</span> / <span id="boss-max">0</span></strong></p>
+        <select id="boss-card" style="padding:5px; width:60%; margin-bottom:10px; color:black;">
+          <option value="">-- 選卡片攻擊 --</option>
+        </select><br>
+        <button onclick="window.attackBoss()" style="background:#ff5252; width:80%;">🔥 消耗卡片攻擊</button>
+      </div>
+
+      <hr style="margin:25px 0; border-color:#dc3545;">
+      <div style="background:#dc3545; padding:15px; border-radius:8px; color:white;">
+        <h3 style="margin-top:0;">⚔️ 玩家 PK 死鬥區</h3>
+        <p style="font-size:12px; margin-bottom:10px;">押注現金並派出一張卡片，贏家全拿！(戰後卡片銷毀)</p>
+        <div style="display:flex; gap:5px; margin-bottom:10px;">
+            <input type="text" id="pk-target" placeholder="對手帳號(留空公開)" style="flex:1; padding:5px; border-radius:3px; border:none;">
+            <input type="number" id="pk-bet" placeholder="押注金 ($)" style="flex:1; padding:5px; border-radius:3px; border:none;">
+        </div>
+        <select id="pk-my-card" style="padding:5px; width:100%; margin-bottom:10px; border-radius:3px;">
+            <option value="">-- 選擇出戰卡片 --</option>
+        </select>
+        <button onclick="window.createPK()" style="background:#fff; color:#dc3545; width:100%; border:2px solid #dc3545;">發起 PK 戰帖</button>
+        
+        <hr style="border-color:#ff6b6b; margin:15px 0;">
+        <h4 style="margin:0 0 10px 0;">📜 戰帖列表</h4>
+        <div id="pk-board" style="max-height:160px; overflow-y:auto; background:rgba(0,0,0,0.2); padding:10px; border-radius:5px;">
+            <p style="font-size:12px; color:#ccc;">讀取中...</p>
+        </div>
+      </div>
+
+      <div style="background:#f8d7da; padding:15px; border-radius:8px; margin-top:20px;">
+        <h3 style="margin-top:0; color:#721c24;">🤖 單人競技場</h3>
+        <select id="arena-card" style="padding:5px; width:60%; margin-bottom:5px;">
+          <option value="">-- 選卡片出戰 --</option>
+        </select><br>
+        <button onclick="window.playArena()" style="background:#721c24;">開始戰鬥</button>
+      </div>
+
+      <hr style="margin:20px 0;">
+      <button onclick="window.toggleDiv('casino-div')" style="background:#343a40; width:100%;">🎲 展開賭場遊戲</button>
+      <div id="casino-div" class="hidden" style="margin-top:15px;">
+        
+        <div style="background:#f3e5f5; padding:15px; border-radius:8px; margin-bottom:10px; border:1px solid #ce93d8;">
+          <h4 style="margin:0; color:#6a1b9a;">🎡 命運大富翁轉盤</h4>
+          <p style="font-size:12px; color:#4a148c; margin:5px 0 10px 0;">花費 $1,000，體驗天堂與地獄！<br>(可能偷錢、偷卡、存款翻倍或被罰款)</p>
+          <button onclick="window.playWheel()" style="background:#8e24aa; width:100%;">轉動命運轉盤 ($1,000)</button>
+        </div>
+
+        <div style="background:#e8f4f8; padding:10px; border-radius:8px; margin-bottom:10px;">
+          <h4 style="margin:0;">🎰 猜大小 (翻倍)</h4>
+          <input type="number" id="dice-bet" placeholder="下注金額" style="padding:5px; width:40%; margin:10px 0;"><br>
+          <button onclick="window.playDice('大')" style="background:#dc3545;">猜大</button> 
+          <button onclick="window.playDice('小')">猜小</button>
+        </div>
+        <div style="background:#fff3cd; padding:10px; border-radius:8px;">
+          <h4 style="margin:0;">🃏 十點半</h4>
+          <div id="setup-105">
+            <input type="number" id="bet-105" placeholder="下注金額" style="padding:5px; width:40%; margin:10px 0;"><br>
+            <button onclick="window.start105()" style="background:#28a745;">發牌</button>
+          </div>
+          <div id="play-105" class="hidden">
+            <p id="dealer-105" class="text-red"></p>
+            <p id="player-105" style="color:#007bff;"></p>
+            <button onclick="window.hit105()" style="background:#ffc107; color:#000;">要牌</button> 
+            <button onclick="window.stand105()" style="background:#6c757d;">停牌</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="chance-destiny-area" class="section hidden">
+      <h3>🎭 沒中獎別氣餒！</h3>
+      <button onclick="window.playChanceDestiny('機會')" style="background:#ffc107; color:#000;">機會 ($30)</button> 
+      <button onclick="window.playChanceDestiny('命運')" style="background:#6f42c1;">命運 ($30)</button><br>
+      <button onclick="window.showSection('scratch-area')" style="background:#6c757d; margin-top:10px;">回首頁</button>
+    </div>
+
+    <div id="store-section" class="section hidden">
+      <h3 style="margin-top:0;">🛒 商店 & 盲盒</h3>
+      <div class="item" style="background:#fff3cd; border:2px dashed #ffc107;">
+        <span style="color:#856404; font-weight:bold;">🎁 獎金盲盒 ($500)</span>
+        <button onclick="window.buyBlindBox()" style="background:#ffc107; color:#000;">抽一次</button>
+      </div>
+      <div id="store-items"></div>
+    </div>
+
+    <div id="auction-section" class="section hidden">
+      <h3 style="margin-top:0;">🏪 玩家拍賣行</h3>
+      <p style="font-size:12px; color:gray;">自由交易市場，向其他玩家購買稀有物品！</p>
+      <div id="ah-items"></div>
+    </div>
+
+    <div id="finance-section" class="section hidden">
+      
+      <div class="profile-box" style="border-color:#343a40; background:#e9ecef;">
+        <h3 style="margin-top:0; color:#343a40;">🏦 地下錢莊 (借貸)</h3>
+        <p style="font-size:12px; color:#dc3545; font-weight:bold;">警告：借款 $10,000。每日強制扣 10% 利息！付不出將直接入獄 24 小時並沒收全財產！</p>
+        <p>目前欠款本金: <strong style="font-size:18px; color:red;">$<span id="loan-amount">0</span></strong></p>
+        <div style="display:flex; gap:5px;">
+          <button onclick="window.borrowLoan()" style="flex:1; background:#dc3545;">借款 $10,000</button>
+          <button onclick="window.repayLoan()" style="flex:1; background:#28a745;">還清本金</button>
+        </div>
+      </div>
+
+      <div class="profile-box" style="border-color:#fd7e14; background:#fff3e0;">
+        <h3 style="margin-top:0; color:#e67e22;">🍜 菓然美食工坊 (<span id="stall-lvl-text">未購買</span>)</h3>
+        <p style="font-size:12px;">招牌: 鵝油香蔥拌飯。在線每2分鐘產生營收！</p>
+        <div id="stall-upgrades"></div>
+        <div id="stall-owned" class="hidden" style="margin-top:10px;">
+          <p>待收成營業額: <strong class="text-green">$<span id="stall-earnings">0</span></strong></p>
+          <button onclick="window.harvestStall()" style="background:#28a745; width:100%;">收成現金</button>
+        </div>
+      </div>
+
+      <div class="profile-box" style="border-color:#20c997; background:#e6fcf5;">
+        <h3 style="margin-top:0; color:#20c997;">🏠 房地產中心</h3>
+        <p style="font-size:12px;">購買資產，每日簽到時可領取高額租金！</p>
+        <div id="real-estate-items"></div>
+      </div>
+
+      <div class="profile-box" style="border-color:#6f42c1; background:#f3f0ff;">
+        <h3 style="margin-top:0; color:#6f42c1;">📈 虛擬股市</h3>
+        <div id="stock-items"></div>
+        <hr>
+        <h4>我的庫存股票</h4>
+        <div id="my-stocks"></div>
+      </div>
+
+      <div class="profile-box" style="border-color:#17a2b8; background:#f4fbfe;">
+        <h3 style="margin-top:0; color:#17a2b8;">🏦 中央銀行</h3>
+        <p>存款: <strong style="font-size:20px; color:#0056b3;">$<span id="bank-balance">0</span></strong></p>
+        <input type="number" id="bank-amount" placeholder="輸入金額" style="width:calc(100% - 20px); padding:5px; margin-bottom:5px;">
+        <div style="display:flex; gap:5px;">
+          <button onclick="window.bankAction('deposit')" style="flex:1; background:#28a745;">存入</button>
+          <button onclick="window.bankAction('withdraw')" style="flex:1; background:#dc3545;">提領</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="chat-section" class="section hidden">
+      <h3 style="margin-top:0;">💬 威序聊天大廳</h3>
+      <div id="chat-messages"></div>
+      <div style="display:flex; gap:5px;">
+        <input type="text" id="chat-input" placeholder="說點什麼..." style="flex:1; padding:8px;">
+        <button onclick="window.sendChatMessage()" style="background:#28a745;">發送</button>
+      </div>
+    </div>
+
+    <div id="profile-section" class="section hidden">
+      <div class="profile-box">
+        <h3 style="margin:top:0;">👤 <span id="prof-name"></span></h3>
+        <p>VIP: <span id="prof-vip"></span> 分 | 連簽: <span id="streak-count" class="text-red">0</span> 天</p>
+        <button onclick="window.showSection('leaderboard-section')" style="background:#17a2b8; width:100%;">🏆 財富排行榜</button>
+      </div>
+      
+      <div class="profile-box" style="border-color:#e83e8c; background:#fce8f3;">
+        <h3 style="margin-top:0; color:#e83e8c;">🎁 兌換禮物卡</h3>
+        <p style="font-size:12px; color:gray;">輸入老闆發放的序號領取獎金！</p>
+        <input type="text" id="redeem-code" placeholder="12碼卡號" style="padding:8px; width:60%;" maxlength="12">
+        <button onclick="window.redeemGiftCard()" style="background:#e83e8c; width:30%;">兌換</button>
+      </div>
+
+      <div class="profile-box">
+        <h3 style="margin-top:0;">📜 每日懸賞</h3>
+        <div style="display:flex; justify-content:space-between; padding:5px; border-bottom:1px dashed #ccc;">簽到 <span id="q-checkin" class="text-red">未完成</span></div>
+        <div style="display:flex; justify-content:space-between; padding:5px; border-bottom:1px dashed #ccc;">刮刮樂 <span id="q-scratch" class="text-red">未完成</span></div>
+        <div style="display:flex; justify-content:space-between; padding:5px; border-bottom:1px dashed #ccc;">聊天 <span id="q-chat" class="text-red">未完成</span></div>
+        <button id="btn-claim-quest" onclick="window.claimQuest()" style="width:100%; margin-top:5px;" disabled>領 $500 懸賞</button>
+        <button id="btn-checkin" onclick="window.checkIn()" style="width:100%; background:#f39c12; margin-top:5px;">📅 今日簽到 (領薪/收租)</button>
+      </div>
+      
+      <div class="profile-box">
+        <h3 style="margin-top:0;">🤝 轉帳</h3>
+        <input type="text" id="transfer-target" placeholder="輸入對方帳號" style="width:45%; padding:5px;"> 
+        <input type="number" id="transfer-amount" placeholder="金額" style="width:45%; padding:5px;">
+        <button onclick="window.transferMoney()" style="width:100%; background:#6f42c1; margin-top:5px;">轉帳</button>
+      </div>
+      
+      <h3>🎟️ 樂透彩券</h3><div id="profile-lottery-items" class="profile-box"></div>
+      <h3>🎒 我的庫存</h3><div id="inventory-items" class="profile-box" style="background:transparent; border:none; padding:0;"></div>
+      <button onclick="window.logout()" style="width:100%; background:#dc3545; padding:12px;">🚪 登出</button>
+    </div>
+
+    <div id="leaderboard-section" class="section hidden">
+      <h3 style="margin-top:0;">🏆 總財富排行榜</h3>
+      <button onclick="window.showSection('profile-section')">返回</button>
+      <div id="leaderboard-list" class="profile-box" style="margin-top:10px;">讀取中...</div>
+    </div>
+
+    <nav class="bottom-nav">
+      <button onclick="window.showSection('scratch-area')">🏠 首頁</button>
+      <button onclick="window.showSection('store-section')">🛒 商店</button>
+      <button onclick="window.showSection('finance-section')">🏦 理財</button>
+      <button onclick="window.showSection('auction-section')">🏪 拍賣</button>
+      <button onclick="window.showSection('chat-section')">💬 聊天</button>
+      <button onclick="window.showSection('profile-section')">👤 我的</button>
+    </nav>
+  </div>
+
+  <div id="admin-section" class="hidden">
+    <header>
+      <span>👑 老闆後台</span>
+      <button onclick="window.logout()" style="background:#dc3545;">登出</button>
+    </header>
+    <div class="section">
+      
+      <div class="profile-box" style="border-color:#28a745; background:#e6f4ea;">
+        <h3 style="margin-top:0; color:#28a745;">🎁 發行禮物卡</h3>
+        <input type="text" id="admin-giftcard-code" placeholder="自訂12碼 (留空自動產生)" style="padding:8px; width:90%; margin-bottom:5px;" maxlength="12">
+        <input type="number" id="admin-giftcard-amount" placeholder="禮物卡金額 ($)" style="padding:8px; width:90%; margin-bottom:10px;">
+        <button onclick="window.adminCreateGiftCard()" style="width:100%; background:#28a745;">建立禮物卡</button>
+      </div>
+
+      <button onclick="window.adminUpdateMarket()" style="width:100%; padding:10px; background:#f39c12; margin-bottom:10px;">📈 波動物價/股市</button>
+      <button onclick="window.adminSendRedPacket()" style="width:100%; padding:10px; background:#d35400; margin-bottom:10px;">🧧 發 $500 紅包</button>
+      <button onclick="window.adminSpawnBoss()" style="width:100%; padding:10px; background:#4a148c; margin-bottom:10px;">🐉 手動召喚世界 Boss</button>
+      <button onclick="window.drawLottery()" style="width:100%; padding:15px; background:#e91e63;">🎲 樂透開獎</button>
+      <hr>
+      <button onclick="window.loadAdminData()" style="background:#28a745;">重新整理資料</button>
+      <div id="admin-user-list" style="margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, orderBy, limit, onSnapshot, addDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+  apiKey: "AIzaSyDj_g3h8ful85-iELlJO4ZL9nOTTGjJ6Dg",
+  authDomain: "ticket-86a71.firebaseapp.com",
+  projectId: "ticket-86a71",
+  storageBucket: "ticket-86a71.firebasestorage.app",
+  messagingSenderId: "411366058555",
+  appId: "1:411366058555:web:727d7dac827898f57d8a1e",
+  measurementId: "G-J83XW3GZR8"
+};
+
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const el = id => document.getElementById(id);
+
+  const WIN_RATE = 1/8;
+  const PRIZES = [100, 500, 1000, 2000, 5000, 10000];
+  
+  const STORE = {
+      1: { n: '普卡一張', p: 300, float: true }, 
+      2: { n: '普卡3張', p: 850, float: true }, 
+      3: { n: '閃卡1張', p: 1250, float: true },
+      4: { n: '閃卡2+普卡1', p: 2650, float: true }, 
+      5: { n: '普卡20+閃卡5', p: 10050, float: true }, 
+      6: { n: '自動鉛筆', p: 16550, float: false }, 
+      7: { n: 'ex一張', p: 13240, float: false }, 
+      8: { n: '樂透彩券', p: 200, type: 'lottery', float: false }, 
+      9: { n: '🎴 怪盜預告信', p: 1000, float: false, desc: '優雅地對大戶發動暗夜竊取！' } // 🎩 道具名稱與敘述已變更
+  };
+  
+  const STOCKS = { 'getech': { n: '捷泰科技', b: 150 }, 'guoran': { n: '菓然餐飲', b: 80 }, 'weixu': { n: '威序遊戲', b: 200 } };
+  const STALL_LVL = [ { n: '無', p: 0, e: 0 }, { n: '攤車', p: 5000, e: 1 }, { n: '實體店面', p: 30000, e: 10 }, { n: '連鎖旗艦店', p: 100000, e: 50 } ];
+  const RE_DATA = [ { id: 0, n: '彰化豪華透天厝', p: 200000, r: 5000 }, { id: 1, n: '東京黃金商辦', p: 500000, r: 15000 }, { id: 2, n: '北海道渡假村', p: 1000000, r: 40000 } ];
+
+  let mPrices = {}, sPrices = {}, cu = null;
+  let tmr = null, hb = null, stallHb = null, curTkt = null;
+  let unChat = null, unAH = null, unBoss = null, currentBoss = null, unPK = null;
+
+  window.toggleDiv = id => { let div = el(id); if(div) div.classList.toggle('hidden'); };
+
+  async function syncUser(refreshUI = true) { 
+      if (!cu || !cu.username) return;
+      try { await updateDoc(doc(db, "users", cu.username), cu); if(refreshUI) updateUI(); } 
+      catch(e) { console.error("存檔失敗：", e); } 
+  }
+
+  // ==========================================
+  // 登入與註冊系統
+  // ==========================================
+  window.auth = async function(act) {
+      let u = el('username').value.trim();
+      let p = el('password').value.trim();
+      if(!u || !p) return alert("請輸入完整帳號密碼！");
+      
+      try {
+          let snap = await getDoc(doc(db, "users", u));
+          let today = new Date().toLocaleDateString('zh-TW', {timeZone: 'Asia/Taipei'});
+          
+          if (act === 'register') {
+              if (snap.exists()) return alert("此帳號已經存在囉！");
+              cu = {
+                  username: u, password: p, balance: 0, bankBalance: 0, inventory: [], lotteryTickets: [], 
+                  vipPoints: 0, nextScratchTime: 0, pendingPrize: 0, lastOnline: Date.now(), 
+                  lastCheckInDate: "", streakCount: 0, lastInterestTime: Date.now(), 
+                  stallLvl: 0, stallEarnings: 0, stocks: {getech: 0, guoran: 0, weixu: 0}, 
+                  re: [0, 0, 0], quests: {date: today, check: false, scratch: false, chat: false, claimed: false}, jailTime: 0,
+                  loan: 0, lastLoanInterestTime: Date.now()
+              };
+              await setDoc(doc(db, "users", u), cu); alert("註冊成功！"); checkRole();
+          } else {
+              if (!snap.exists() || snap.data().password !== p) return alert("帳號或密碼錯誤！");
+              cu = snap.data();
+              if (!Array.isArray(cu.inventory)) cu.inventory = (cu.inventory && typeof cu.inventory === 'object') ? Object.values(cu.inventory) : [];
+              if (!Array.isArray(cu.lotteryTickets)) cu.lotteryTickets = (cu.lotteryTickets && typeof cu.lotteryTickets === 'object') ? Object.values(cu.lotteryTickets) : [];
+              if (!Array.isArray(cu.re)) cu.re = (cu.re && typeof cu.re === 'object') ? Object.values(cu.re) : [0, 0, 0];
+              
+              if (cu.balance === undefined) cu.balance = 0; if (cu.bankBalance === undefined) cu.bankBalance = 0;
+              if (cu.vipPoints === undefined) cu.vipPoints = 0; if (cu.nextScratchTime === undefined) cu.nextScratchTime = 0;
+              if (cu.pendingPrize === undefined) cu.pendingPrize = 0; if (!cu.stocks) cu.stocks = {getech: 0, guoran: 0, weixu: 0}; 
+              if (cu.stallLvl === undefined) { cu.stallLvl = cu.hasStall ? 1 : 0; delete cu.hasStall; } 
+              if (!cu.stallEarnings) cu.stallEarnings = 0; if (!cu.jailTime) cu.jailTime = 0;
+              if (cu.lastInterestTime === undefined) cu.lastInterestTime = Date.now();
+              if (cu.streakCount === undefined) cu.streakCount = 0;
+              if (!cu.quests || cu.quests.date !== today) cu.quests = {date: today, check: false, scratch: false, chat: false, claimed: false};
+              if (cu.loan === undefined) cu.loan = 0;
+              if (cu.lastLoanInterestTime === undefined) cu.lastLoanInterestTime = Date.now();
+              
+              checkRole();
+          }
+      } catch (err) { alert("登入異常：" + err.message); }
+  };
+
+  function checkRole() {
+      if (cu.username === '刮刮樂老闆') {
+          el('auth-section').classList.add('hidden'); el('admin-section').classList.remove('hidden'); window.loadAdminData();
+      } else {
+          el('auth-section').classList.add('hidden'); el('game-section').classList.remove('hidden');
+          try {
+              clearInterval(hb); clearInterval(stallHb);
+              hb = setInterval(async () => {
+                  try {
+                      await updateDoc(doc(db, "users", cu.username), {lastOnline: Date.now()}); 
+                      let s = await getDoc(doc(db, "users", cu.username)); 
+                      if (s.exists() && s.data().sysMsg) {
+                          alert("🔔 系統通知 🔔\n\n" + s.data().sysMsg); cu.balance = s.data().balance; await updateDoc(doc(db, "users", cu.username), {sysMsg: ""}); updateUI();
+                      }
+
+                      // 🐉 每週四 19:30 自動召喚 Boss 機制
+                      let now = new Date(new Date().toLocaleString('en-US', {timeZone: 'Asia/Taipei'}));
+                      if (now.getDay() === 4 && (now.getHours() > 19 || (now.getHours() === 19 && now.getMinutes() >= 30))) {
+                          let dStr = now.toLocaleDateString('zh-TW', {timeZone: 'Asia/Taipei'});
+                          let sysSnap = await getDoc(doc(db, "system", "autoBoss"));
+                          if (!sysSnap.exists() || sysSnap.data().lastSpawn !== dStr) {
+                              // 防止其他人重複觸發，先寫入日期
+                              await setDoc(doc(db, "system", "autoBoss"), { lastSpawn: dStr });
+                              // 觸發 Boss
+                              await setDoc(doc(db, "system", "worldBoss"), {active: true, hp: 10000, maxHp: 10000, participants: {}});
+                              window.sysBcast("⚠️ 【系統自動廣播】星期四晚間 7:30 史詩級魔物定時降臨！請各路英雄前往首頁討伐，瓜分 10 萬獎金！");
+                          }
+                      }
+
+                  } catch (e) {}
+              }, 20000);
+              
+              stallHb = setInterval(async () => {
+                  try {
+                      if (cu.stallLvl > 0) {
+                          cu.stallEarnings += STALL_LVL[cu.stallLvl].e; await updateDoc(doc(db, "users", cu.username), {stallEarnings: cu.stallEarnings}); 
+                          if (el('stall-earnings')) el('stall-earnings').innerText = cu.stallEarnings;
+                      }
+                  } catch (e) {}
+              }, 120000);
+
+              try { initListeners(); } catch(e){}
+              try { renderTickets(); } catch(e){}
+              try { loadMarket(); } catch(e){}
+              try { window.calcInterest(); } catch(e){}
+              try { window.calcLoanInterest(); } catch(e){}
+              
+              updateUI(); window.showSection('scratch-area');
+          } catch (err) { console.error(err); }
+      }
+  }
+
+  function initListeners() {
+      initChatRoom();
+      if(!unAH) {
+          unAH = onSnapshot(collection(db, "auctions"), snap => { 
+              let h = ''; 
+              snap.forEach(d => {
+                  let a = d.data(); 
+                  h += `<div class="item"><div><b style="color:#e91e63;">${a.itemName}</b><br><span style="font-size:11px;color:gray;">賣家:${a.seller} | 售價:$${a.price}</span></div><button onclick="window.buyAH('${d.id}','${a.seller}',${a.price},'${a.itemId}','${a.itemName}')" style="background:#20c997;">購買</button></div>`;
+              }); 
+              if (el('ah-items')) el('ah-items').innerHTML = h || '<p style="color:gray;">目前沒有拍賣品</p>'; 
+          });
+      }
+      if(!unBoss) {
+          unBoss = onSnapshot(doc(db, "system", "worldBoss"), snap => {
+              if (!el('boss-area')) return;
+              if (snap.exists() && snap.data().active) { 
+                  currentBoss = snap.data(); el('boss-area').classList.remove('hidden'); el('boss-hp').innerText = currentBoss.hp; el('boss-max').innerText = currentBoss.maxHp; 
+              } else { currentBoss = null; el('boss-area').classList.add('hidden'); }
+          });
+      }
+      if(!unPK) {
+          unPK = onSnapshot(query(collection(db, "pk_challenges"), orderBy("timestamp", "desc")), snap => {
+              let h = '';
+              snap.forEach(d => {
+                  let pk = d.data();
+                  let isMe = pk.challenger === cu.username;
+                  let tStr = pk.target ? `指定對手: ${pk.target}` : `公開戰帖`;
+                  let btn = isMe 
+                      ? `<button onclick="window.cancelPK('${d.id}', ${pk.bet}, '${pk.cardUid}', ${pk.cardType}, '${pk.cardName}')" style="background:#555;">取消</button>`
+                      : `<button onclick="window.acceptPK('${d.id}', '${pk.challenger}', '${pk.target}', ${pk.bet}, ${pk.cardType})" style="background:#ffc107; color:#000;">應戰</button>`;
+                  
+                  h += `<div class="item" style="background:rgba(255,255,255,0.1); border:none; color:white; border-bottom:1px dashed #ff6b6b; margin-bottom:5px;">
+                          <div><b style="color:#ffc107;">${pk.challenger}</b> 押注 $${pk.bet}<br><small>${tStr}</small></div>
+                          ${btn}
+                        </div>`;
+              });
+              if(el('pk-board')) el('pk-board').innerHTML = h || '<p style="font-size:12px; color:#ccc;">目前沒有戰帖</p>';
+          });
+      }
+  }
+
+  // ==========================================
+  // 🎩 怪盜暗夜行動 (取代搶銀行)
+  // ==========================================
+  window.usePhantomThief = async function(u) {
+      if (!confirm("⚠️ 警告：即將發送【怪盜預告信】！\n系統將隨機鎖定一名玩家竊取財寶。\n若行動失敗，將被警方全面通緝 30 分鐘，且身上現金全部遺失。確定發動嗎？")) return;
+      cu.inventory = cu.inventory.filter(i => i.uid !== u);
+
+      if (Math.random() < 0.3) {
+          let snaps = await getDocs(collection(db, "users"));
+          let targets = [];
+          snaps.forEach(d => {
+              let ud = d.data();
+              if (ud.username !== '刮刮樂老闆' && ud.username !== cu.username && (ud.balance > 0 || ud.bankBalance > 0)) {
+                  targets.push({id: d.id, data: ud});
+              }
+          });
+          
+          if (targets.length === 0) {
+              alert("伺服器裡沒有可以下手的目標！行動取消（但預告信已經發出收不回了）。");
+              await syncUser(); return;
+          }
+          
+          let target = targets[Math.floor(Math.random() * targets.length)];
+          let victim = target.data;
+          let stealAmount = Math.floor(Math.random() * 12001) + 3000; 
+          let actualStolen = 0;
+
+          if (victim.balance >= stealAmount) {
+              victim.balance -= stealAmount; actualStolen = stealAmount;
+          } else {
+              actualStolen += victim.balance;
+              let remain = stealAmount - victim.balance;
+              victim.balance = 0;
+              if (victim.bankBalance >= remain) {
+                  victim.bankBalance -= remain; actualStolen += remain;
+              } else {
+                  actualStolen += victim.bankBalance; victim.bankBalance = 0;
+              }
+          }
+
+          victim.sysMsg = `🚨 警方通知！怪盜【${cu.username}】發送了預告信，並優雅地從您的金庫中竊走了 $${actualStolen}！`;
+          await updateDoc(doc(db, "users", target.id), victim);
+
+          cu.balance += actualStolen;
+          alert(`🎩 完美犯罪！你優雅地從【${victim.username}】的金庫中竊走了 $${actualStolen}！`);
+          window.sysBcast(`🌙 暗夜快報：怪盜現身！【${victim.username}】的財寶 $${actualStolen} 在夜色中不翼而飛！`);
+      } else {
+          cu.balance = 0;
+          cu.jailTime = Date.now() + 30 * 60 * 1000;
+          alert("🚓 行動暴露！警方佈下了天羅地網，你不得不拋棄所有現金逃跑，並必須避風頭 30 分鐘。");
+          window.sysBcast(`🚓 治安快報：警方成功識破怪盜【${cu.username}】的行動，該嫌犯已落荒而逃並遭到全面通緝！`);
+      }
+      await syncUser();
+  };
+
+  // ==========================================
+  // 🏦 地下錢莊 (借貸系統)
+  // ==========================================
+  window.borrowLoan = async function() {
+      if (cu.loan > 0) return alert("你還有欠款未還清，無法再借！");
+      if (!confirm("⚠️ 確定向地下錢莊借款 $10,000 嗎？\n(每日利息 10%，若扣款失敗將被沒收全財產並坐牢 24 小時！)")) return;
+      
+      cu.loan = 10000;
+      cu.balance += 10000;
+      cu.lastLoanInterestTime = Date.now();
+      alert("💸 成功借款 $10,000！請記得每天來還利息！");
+      await syncUser();
+  };
+
+  window.repayLoan = async function() {
+      if (cu.loan <= 0) return alert("你目前沒有欠款！");
+      if (cu.balance < cu.loan) return alert(`餘額不足！你需要現金 $${cu.loan} 才能還清本金！`);
+      
+      cu.balance -= cu.loan;
+      cu.loan = 0;
+      alert("✅ 成功還清地下錢莊的借款！無債一身輕！");
+      await syncUser();
+  };
+
+  window.calcLoanInterest = async function() {
+      if (!cu || cu.loan <= 0) return;
+      let elapsed = Date.now() - cu.lastLoanInterestTime;
+      let cycle = 24 * 60 * 60 * 1000; // 24 hours
+      if (elapsed >= cycle) {
+          let cycles = Math.floor(elapsed / cycle);
+          for(let i=0; i<cycles; i++) {
+              let interest = Math.floor(cu.loan * 0.1);
+              if (cu.balance + cu.bankBalance >= interest) {
+                  if (cu.balance >= interest) { cu.balance -= interest; } 
+                  else { interest -= cu.balance; cu.balance = 0; cu.bankBalance -= interest; }
+                  alert(`⚠️ 地下錢莊來收保護費了！強制扣除利息 $${Math.floor(cu.loan * 0.1)}`);
+              } else {
+                  cu.balance = 0; cu.bankBalance = 0; cu.loan = 0;
+                  cu.jailTime = Date.now() + 24 * 60 * 60 * 1000;
+                  alert(`💀 你付不出地下錢莊的利息！被痛打一頓後丟進監獄 24 小時，財產全部歸零！`);
+                  break;
+              }
+          }
+          cu.lastLoanInterestTime += cycles * cycle;
+          await syncUser();
+      }
+  };
+
+  // ==========================================
+  // 🎡 命運大富翁轉盤
+  // ==========================================
+  window.playWheel = async function() {
+      if (cu.jailTime > Date.now()) return alert("被通緝避風頭中，不可遊玩！");
+      if (cu.balance < 1000) return alert("餘額不足 $1000！");
+      
+      cu.balance -= 1000;
+      await syncUser(false);
+
+      let r = Math.random() * 100;
+      
+      if (r < 5) {
+          if (cu.bankBalance > 0) {
+              let bonus = cu.bankBalance;
+              cu.bankBalance *= 2;
+              alert(`🎡 轉盤奇蹟！你的銀行存款瞬間翻倍，增加了 $${bonus}！`);
+              window.sysBcast(`🎡 奇蹟降臨！【${cu.username}】在命運轉盤將銀行存款翻倍了！`);
+          } else {
+              alert("🎡 轉中了【存款翻倍】，但你的銀行裡一毛錢都沒有...浪費了！");
+          }
+      } else if (r < 15) {
+          let snaps = await getDocs(collection(db, "users"));
+          let targets = [];
+          snaps.forEach(d => { let ud = d.data(); if(ud.username !== '刮刮樂老闆' && ud.username !== cu.username) targets.push({id: d.id, data: ud}); });
+          if (targets.length > 0) {
+              let target = targets[Math.floor(Math.random() * targets.length)];
+              let victim = target.data;
+              let myCash = cu.balance; let victimCash = victim.balance;
+              cu.balance = victimCash; victim.balance = myCash;
+              victim.sysMsg = `🎡 命運的捉弄！【${cu.username}】轉動大富翁轉盤，與您互換了現金！`;
+              await updateDoc(doc(db, "users", target.id), victim);
+              alert(`🎡 瘋狂置換！你和【${victim.username}】互換了身上的現金！\n你原來的現金: $${myCash} 變成了 $${victimCash}！`);
+              window.sysBcast(`🎡 瘋狂轉盤！【${cu.username}】和【${victim.username}】互換了身上的所有現金！`);
+          } else {
+              alert("🎡 轉中了【現金互換】，但找不到對手！退還 $1000"); cu.balance += 1000;
+          }
+      } else if (r < 30) {
+          let snaps = await getDocs(collection(db, "users"));
+          let targets = [];
+          snaps.forEach(d => { let ud = d.data(); if(ud.username !== '刮刮樂老闆' && ud.username !== cu.username && ud.inventory && ud.inventory.length > 0) targets.push({id: d.id, data: ud}); });
+          if (targets.length > 0) {
+              let target = targets[Math.floor(Math.random() * targets.length)];
+              let victim = target.data;
+              let stolenIndex = Math.floor(Math.random() * victim.inventory.length);
+              let stolenItem = victim.inventory.splice(stolenIndex, 1)[0];
+              cu.inventory.push(stolenItem);
+              victim.sysMsg = `🎡 命運的捉弄！【${cu.username}】轉盤順手牽羊偷走了你的【${stolenItem.name}】！`;
+              await updateDoc(doc(db, "users", target.id), victim);
+              alert(`🎡 順手牽羊！你從【${victim.username}】的背包裡偷走了一張【${stolenItem.name}】！`);
+          } else {
+              alert("🎡 轉中了【偷取卡片】，但沒有人的背包有東西！退還 $1000"); cu.balance += 1000;
+          }
+      } else if (r < 50) {
+          cu.balance += 5000; alert("🎡 恭喜！轉盤轉中現金 $5000！");
+      } else if (r < 75) {
+          cu.balance -= 2000; if(cu.balance < 0) cu.balance = 0; alert("🎡 倒楣！轉盤轉到【違規停車】，被警察罰款 $2000！");
+      } else {
+          alert("🎡 銘謝惠顧！轉盤什麼都沒發生。");
+      }
+      await syncUser();
+  };
+
+  // ==========================================
+  // 🛒 商店購買系統 
+  // ==========================================
+  window.buy = async function(id) { 
+      try {
+          let i = STORE[id];
+          if (!i) return alert("商品不存在！");
+          let p = i.float ? (mPrices[id] || i.p) : i.p; 
+          if (cu.balance < p) return alert("餘額不足，需要 $" + p); 
+          
+          cu.balance -= p; 
+          cu.vipPoints = (cu.vipPoints || 0) + p; 
+          
+          if (i.type === 'lottery') { 
+              let n = [];
+              while(n.length < 5) {
+                  let r = Math.floor(Math.random() * 100) + 1;
+                  if (!n.includes(r)) n.push(r);
+              } 
+              n.sort((a,b) => a - b); 
+              if(!cu.lotteryTickets) cu.lotteryTickets = [];
+              cu.lotteryTickets.push(n.join(',')); 
+              alert(`🎟️ 買樂透成功: [${n.join(',')}]`);
+          } else { 
+              if(!cu.inventory) cu.inventory = [];
+              cu.inventory.push({uid: Date.now().toString() + Math.floor(Math.random() * 1000), itemId: id, name: i.n}); 
+              alert(`✅ 買了 ${i.n}`); 
+          } 
+          await syncUser();
+      } catch (err) { alert("購買失敗：" + err.message); }
+  };
+
+  window.consumeItem = async function(uid, name) {
+      if (!confirm(`確定要核銷（丟棄）【${name}】嗎？`)) return;
+      cu.inventory = cu.inventory.filter(x => x.uid !== uid);
+      await syncUser();
+      alert(`已核銷【${name}】！`);
+      renderProfile();
+  };
+
+  // ==========================================
+  // 🎁 禮物卡系統 
+  // ==========================================
+  window.adminCreateGiftCard = async function() {
+      try {
+          let codeInput = el('admin-giftcard-code');
+          let amtInput = el('admin-giftcard-amount');
+          let code = codeInput.value.trim();
+          let amount = parseInt(amtInput.value);
+
+          if (!amount || amount <= 0) return alert("請輸入有效的禮物卡金額！");
+          
+          if (!code) {
+              const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+              code = '';
+              for(let i=0; i<12; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+          }
+          if (code.length !== 12) return alert("卡號必須剛好 12 碼！");
+          
+          let dRef = doc(db, "giftcards", code);
+          let snap = await getDoc(dRef);
+          if (snap.exists()) return alert("卡號已存在，請換一組！");
+          
+          await setDoc(dRef, { amount: amount, used: false, createdAt: Date.now() });
+          alert(`✅ 禮物卡建立成功！\n卡號：${code}\n金額：$${amount}`);
+          codeInput.value = ''; amtInput.value = '';
+      } catch(e) { alert("建立禮物卡失敗：" + e.message); }
+  };
+
+  window.redeemGiftCard = async function() {
+      try {
+          let code = el('redeem-code').value.trim();
+          if (!code || code.length !== 12) return alert("請輸入完整的 12 碼卡號！");
+          
+          let dRef = doc(db, "giftcards", code);
+          let snap = await getDoc(dRef);
+          if (!snap.exists()) return alert("❌ 找不到此卡號，請確認是否打錯！");
+          
+          let data = snap.data();
+          if (data.used) return alert(`❌ 此卡號已被【${data.usedBy}】兌換過了！`);
+          
+          await updateDoc(dRef, { used: true, usedBy: cu.username, usedAt: Date.now() });
+          cu.balance += data.amount;
+          alert(`🎉 兌換成功！獲得獎金 $${data.amount}！`);
+          el('redeem-code').value = ''; await syncUser();
+      } catch (e) { alert("兌換失敗：" + e.message); }
+  };
+
+  // ==========================================
+  // 其他系統保持不變
+  // ==========================================
+  window.playArena = async function() { let s = el('arena-card').value; if (!s) return alert("請選擇出戰卡片！"); let i = cu.inventory.find(x => x.uid === s); if (!i) return; let w = 0, r = 0; if (i.itemId == 1) { w = 0.3; r = 1000; } else if (i.itemId == 3) { w = 0.6; r = 3000; } else if (i.itemId == 7) { w = 0.95; r = 20000; } else return alert("此物品不可用於戰鬥！"); cu.inventory = cu.inventory.filter(x => x.uid !== s); if (Math.random() < w) { cu.balance += r; alert(`⚔️ 戰鬥勝利！卡片已消耗，獲得獎金 $${r}！`); if (r >= 20000) window.sysBcast(`⚔️ 戰神降臨！【${cu.username}】成功討伐競技場 Boss，狂賺 $20000！`); } else { alert("💀 戰鬥失敗... 卡片灰飛煙滅。"); } await syncUser(); renderCardOpts(); };
+  window.attackBoss = async function() { if (!currentBoss) return alert("Boss 已經被擊殺了！"); let s = el('boss-card').value; if (!s) return alert("請選擇攻擊卡片！"); let i = cu.inventory.find(x => x.uid === s); if (!i) return; let dmg = 0; if (i.itemId == 1) dmg = 100; else if (i.itemId == 3) dmg = 300; else if (i.itemId == 7) dmg = 1000; if (!dmg) return alert("此物品不能用來攻擊 Boss！"); cu.inventory = cu.inventory.filter(x => x.uid !== s); await syncUser(false); let nHp = currentBoss.hp - dmg; currentBoss.participants[cu.username] = (currentBoss.participants[cu.username] || 0) + dmg; if (nHp <= 0) { await updateDoc(doc(db, "system", "worldBoss"), {active: false, hp: 0}); let tot = 0; for(let k in currentBoss.participants) tot += currentBoss.participants[k]; for(let u in currentBoss.participants) { let share = Math.floor(100000 * (currentBoss.participants[u] / tot)); let ud = await getDoc(doc(db, "users", u)); if (ud.exists()) { let udd = ud.data(); udd.balance += share; udd.sysMsg = `🐉 世界 Boss 討伐成功！依據傷害比例，您分得獎金 $${share}！`; await updateDoc(doc(db, "users", u), udd); } } window.sysBcast(`🐉 史詩級世界 Boss 被【${cu.username}】給予了最後一擊！所有參與者已瓜分 10 萬元獎金！`); alert("🎉 成功擊殺 Boss！"); } else { await updateDoc(doc(db, "system", "worldBoss"), {hp: nHp, participants: currentBoss.participants}); alert(`💥 成功對 Boss 造成 ${dmg} 點傷害！`); } renderCardOpts(); };
+  function renderCardOpts() { let h = '<option value="">-- 請選擇卡片 --</option>'; if (cu.inventory) { cu.inventory.forEach(i => { if (i && i.itemId && [1, 3, 7].includes(parseInt(i.itemId))) { h += `<option value="${i.uid}">${i.name}</option>`; } }); } if (el('arena-card')) el('arena-card').innerHTML = h; if (el('boss-card')) el('boss-card').innerHTML = h; if (el('pk-my-card')) el('pk-my-card').innerHTML = h; }
+
+  window.createPK = async function() { let target = el('pk-target').value.trim(); let bet = parseInt(el('pk-bet').value); let cardUid = el('pk-my-card').value; if (!bet || bet <= 0) return alert("押注金無效！"); if (cu.balance < bet) return alert("餘額不足，無法發起挑戰！"); if (!cardUid) return alert("請先在下拉選單選擇出戰卡片！"); let card = cu.inventory.find(x => x.uid === cardUid); if (!card) return alert("找不到卡片！"); if (![1, 3, 7].includes(parseInt(card.itemId))) return alert("此物品不能用於 PK 戰鬥！"); cu.balance -= bet; cu.inventory = cu.inventory.filter(x => x.uid !== cardUid); await syncUser(false); await addDoc(collection(db, "pk_challenges"), { challenger: cu.username, target: target, bet: bet, cardUid: cardUid, cardType: parseInt(card.itemId), cardName: card.name, timestamp: Date.now() }); alert("🗡️ 戰帖已發出！等待對手應戰..."); el('pk-target').value = ''; el('pk-bet').value = ''; renderCardOpts(); };
+  window.cancelPK = async function(pkId, bet, cardUid, cardType, cardName) { if(!confirm("確定要收回戰帖嗎？押注金與卡片將退還。")) return; await deleteDoc(doc(db, "pk_challenges", pkId)); cu.balance += bet; cu.inventory.push({uid: cardUid, itemId: cardType, name: cardName}); await syncUser(); alert("✅ 戰帖已收回！"); renderCardOpts(); };
+  window.acceptPK = async function(pkId, challenger, target, bet, cCardType) { if (target && target !== cu.username) return alert("這封戰帖是指定給別人的，你不能接！"); if (challenger === cu.username) return alert("你不能接受自己的戰帖！"); if (cu.balance < bet) return alert(`餘額不足，你需要 $${bet} 才能應戰！`); let s = el('pk-my-card').value; if (!s) return alert("請先在上方【選擇出戰卡片】才能應戰！"); let myCard = cu.inventory.find(x => x.uid === s); if (!myCard) return alert("找不到卡片！"); let mType = parseInt(myCard.itemId); if (![1, 3, 7].includes(mType)) return alert("此卡不能戰鬥！"); let pkDoc = await getDoc(doc(db, "pk_challenges", pkId)); if (!pkDoc.exists()) return alert("此戰帖已經被其他人接走或取消了！"); cu.balance -= bet; cu.inventory = cu.inventory.filter(x => x.uid !== s); await syncUser(false); let winChance = 50; if (mType === cCardType) winChance = 50; else if (mType === 7 && cCardType === 1) winChance = 90; else if (mType === 1 && cCardType === 7) winChance = 10; else if (mType === 7 && cCardType === 3) winChance = 75; else if (mType === 3 && cCardType === 7) winChance = 25; else if (mType === 3 && cCardType === 1) winChance = 70; else if (mType === 1 && cCardType === 3) winChance = 30; let roll = Math.random() * 100; let iWon = roll < winChance; let totalPrize = bet * 2; let cSnap = await getDoc(doc(db, "users", challenger)); let cData = cSnap.exists() ? cSnap.data() : null; if (iWon) { cu.balance += totalPrize; alert(`⚔️ PK 勝利！你擊敗了 ${challenger}，贏得 $${totalPrize}！`); if (cData) { cData.sysMsg = `⚔️ 死鬥戰報：你的戰帖被 ${cu.username} 接受，但不幸戰敗，失去了 $${bet}。`; await updateDoc(doc(db, "users", challenger), cData); } if (totalPrize >= 10000) window.sysBcast(`⚔️ 死鬥快報：【${cu.username}】在 PK 場殘酷擊殺了 【${challenger}】，奪走 $${totalPrize}！`); } else { alert(`💀 PK 戰敗... 你的卡片與 $${bet} 被 ${challenger} 奪走了。`); if (cData) { cData.balance += totalPrize; cData.sysMsg = `⚔️ 死鬥戰報：${cu.username} 接受了你的戰帖並被你擊退！你贏得 $${totalPrize}！`; await updateDoc(doc(db, "users", challenger), cData); } if (totalPrize >= 10000) window.sysBcast(`⚔️ 死鬥快報：【${challenger}】在 PK 場無情虐殺了 【${cu.username}】，奪走 $${totalPrize}！`); } await deleteDoc(doc(db, "pk_challenges", pkId)); await syncUser(); renderCardOpts(); };
+
+  async function loadMarket() { try { let s = await getDoc(doc(db, "system", "market")); if (s.exists()) { mPrices = s.data().prices || {}; sPrices = s.data().stocks || {}; } else { let ip = {}, is = {}; for(let i in STORE) if (STORE[i].float) ip[i] = STORE[i].p; for(let k in STOCKS) is[k] = STOCKS[k].b; await setDoc(doc(db, "system", "market"), {prices: ip, stocks: is}); mPrices = ip; sPrices = is; } } catch (e) { for(let i in STORE) if (STORE[i].float) mPrices[i] = STORE[i].p; for(let k in STOCKS) sPrices[k] = STOCKS[k].b; } let storeSec = el('store-section'); if (storeSec && !storeSec.classList.contains('hidden')) renderStore(); let finSec = el('finance-section'); if (finSec && !finSec.classList.contains('hidden')) renderFin(); }
+  function renderStore() { let h = ''; for(let i in STORE) { let p = STORE[i].float ? (mPrices[i] || STORE[i].p) : STORE[i].p; let c = "#333", t = ""; if (STORE[i].float) { if (p > STORE[i].p) { c = "red"; t = "🔺"; } else if (p < STORE[i].p) { c = "green"; t = "🔻"; } } if (STORE[i].type === 'lottery') { h += `<div class="item"><span style="color:#e91e63;"><b>🎫 ${STORE[i].n} ($${p})</b></span><button onclick="window.buy('${i}')" style="background:#e91e63;">買</button></div>`; } else { h += `<div class="item"><span>${STORE[i].n} <span style="color:${c};">($${p}${t})</span><br><small style="color:gray">${STORE[i].desc||''}</small></span><button onclick="window.buy('${i}')">買</button></div>`; } } let sItem = el('store-items'); if (sItem) sItem.innerHTML = h; }
+  function renderFin() { let sh = '', mh = ''; for(let k in STOCKS) { let p = sPrices[k] || STOCKS[k].b; let df = p - STOCKS[k].b; let c = df > 0 ? "red" : (df < 0 ? "green" : "gray"); let t = df > 0 ? "🔺" : (df < 0 ? "🔻" : ""); sh += `<div class="item"><span>${STOCKS[k].n} <b style="color:${c}">$${p}${t}</b></span><button onclick="window.buyStock('${k}')">買1股</button></div>`; mh += `<div class="item"><span>${STOCKS[k].n}: <b>${cu.stocks[k]||0} 股</b></span><button onclick="window.sellStock('${k}')" style="background:#28a745;">賣出</button></div>`; } if(el('stock-items')) el('stock-items').innerHTML = sh; if(el('my-stocks')) el('my-stocks').innerHTML = mh; let sl = cu.stallLvl; let nxt = sl < 3 ? STALL_LVL[sl+1] : null; if(el('stall-lvl-text')) el('stall-lvl-text').innerText = STALL_LVL[sl].n; let upg = el('stall-upgrades'); if (upg) { if (nxt) { upg.innerHTML = `<button onclick="window.upgradeStall()" style="background:#fd7e14; width:100%;">升級為【${nxt.n}】(需 $${nxt.p})</button>`; } else { upg.innerHTML = '<p style="color:gray;">已達最高企業等級</p>'; } } let so = el('stall-owned'); if (so) { if (sl > 0) { so.classList.remove('hidden'); if(el('stall-earnings')) el('stall-earnings').innerText = cu.stallEarnings; } else { so.classList.add('hidden'); } } let rh = ''; RE_DATA.forEach(r => { let own = cu.re[r.id] || 0; rh += `<div class="item"><div><b>${r.n}</b><br><small>收租:$${r.r}/日 | 售價:$${r.p}</small></div><div><span>擁有:${own}</span> <button onclick="window.buyRE(${r.id})" style="background:#20c997;">買</button></div></div>`; }); if(el('real-estate-items')) el('real-estate-items').innerHTML = rh; if(el('loan-amount')) el('loan-amount').innerText = cu.loan || 0; }
+
+  window.buyStock = async function(k) { let p = sPrices[k]; if (cu.balance < p) return alert("餘額不足！"); cu.balance -= p; cu.stocks[k]++; await syncUser(); renderFin(); };
+  window.sellStock = async function(k) { if (!cu.stocks[k]) return alert("您沒有這檔股票！"); let p = sPrices[k]; cu.balance += p; cu.stocks[k]--; await syncUser(); renderFin(); };
+  window.upgradeStall = async function() { let nxt = STALL_LVL[cu.stallLvl + 1]; if (!nxt || cu.balance < nxt.p) return alert("餘額不足！"); cu.balance -= nxt.p; cu.stallLvl++; alert(`成功升級為 ${nxt.n}！`); await syncUser(); renderFin(); };
+  window.harvestStall = async function() { if (cu.stallEarnings <= 0) return; cu.balance += cu.stallEarnings; alert(`🍜 成功收成營業額 $${cu.stallEarnings}！`); cu.stallEarnings = 0; await syncUser(); renderFin(); };
+  window.buyRE = async function(id) { let r = RE_DATA[id]; if (cu.balance < r.p) return alert("資金不足買不起這棟房！"); cu.balance -= r.p; cu.re[id]++; alert(`🎉 成功買下 ${r.n}！每天簽到時可以收取高額租金。`); await syncUser(); renderFin(); };
+
+  function updateUI() { try { if (cu.jailTime && cu.jailTime > Date.now()) { let jm = el('jail-mask'); if (jm) jm.classList.remove('hidden'); let m = Math.ceil((cu.jailTime - Date.now()) / 60000); let jt = el('jail-timer'); if (jt) jt.innerText = `${m} 分鐘`; } else { let jm = el('jail-mask'); if (jm) jm.classList.add('hidden'); } let bal = el('balance'); if(bal) bal.innerText = cu.balance || 0; let bBal = el('bank-balance'); if(bBal) bBal.innerText = cu.bankBalance || 0; let v = getVipInfo(cu.vipPoints); let vd = el('vip-display'); if (vd) { vd.innerText = v.title; vd.className = 'vip-badge ' + v.class; } let ud = el('user-display'); if (ud) ud.innerText = cu.username || ""; let ca = el('claim-area'); if (ca) { if (cu.pendingPrize > 0) { ca.classList.remove('hidden'); el('win-amount').innerText = cu.pendingPrize; } else { ca.classList.add('hidden'); } } checkCooldown(); } catch (e) { } }
+  window.showSection = function(id) { ['scratch-area', 'store-section', 'finance-section', 'auction-section', 'chat-section', 'profile-section', 'leaderboard-section', 'chance-destiny-area'].forEach(s => { let ele = el(s); if (ele) ele.classList.add('hidden'); }); let target = el(id); if (target) target.classList.remove('hidden'); if (id === 'store-section' || id === 'finance-section') loadMarket(); if (id === 'profile-section') { renderProfile(); renderQuests(); } if (id === 'leaderboard-section') window.loadLeaderboard(); if (id === 'scratch-area') { curTkt ? initScratchCanvas() : checkCooldown(); renderCardOpts(); } if (id === 'chat-section') { let cm = el('chat-messages'); if (cm) cm.scrollTop = cm.scrollHeight; } };
+  
+  function renderProfile() { if (el('prof-name')) el('prof-name').innerText = cu.username; if (el('prof-vip')) el('prof-vip').innerText = cu.vipPoints || 0; if (el('streak-count')) el('streak-count').innerText = cu.streakCount || 0; let lh = ''; if (cu.lotteryTickets) { cu.lotteryTickets.forEach((t, i) => { lh += `<div class="item" style="color:#e91e63; font-weight:bold;">第 ${i+1} 張: [${t}]</div>`; }); } if (el('profile-lottery-items')) el('profile-lottery-items').innerHTML = lh || '<p style="color:gray">無樂透彩券</p>'; let ih = ''; if (cu.inventory) { cu.inventory.forEach(i => { let b = `<button onclick="window.sellItem('${i.uid}', ${i.itemId})" style="background:#28a745;">賣系統</button> <button onclick="window.listAH('${i.uid}', ${i.itemId}, '${i.name}')" style="background:#17a2b8;">拍賣</button> <button onclick="window.consumeItem('${i.uid}', '${i.name}')" style="background:#ff9800;">核銷</button>`; if (i.itemId == 9) b = `<button onclick="window.usePhantomThief('${i.uid}')" style="background:#343a40; color:#ffeb3b;">發動</button>`; ih += `<div class="item"><span>${i.name}</span><div>${b}</div></div>`; }); } if (el('inventory-items')) el('inventory-items').innerHTML = ih || '<p style="color:gray">背包空空如也</p>'; }
+
+  window.calcInterest = async function() { if (!cu || !cu.bankBalance || cu.bankBalance <= 0) return; let elapsed = Date.now() - cu.lastInterestTime; let cycle = 48 * 60 * 60 * 1000; if (elapsed >= cycle) { let cycles = Math.floor(elapsed / cycle); let old = cu.bankBalance; cu.bankBalance = Math.round(cu.bankBalance * Math.pow(1.018, cycles)); cu.lastInterestTime += cycles * cycle; if (cu.bankBalance - old > 0) { alert(`🏦 銀行利息發放！增加 $${cu.bankBalance - old}！`); await syncUser(); } } };
+
+  function renderQuests() { let qc = el('q-checkin'); if (qc) { qc.innerText = cu.quests.check ? "完成" : "未完"; qc.className = cu.quests.check ? "text-green" : "text-red"; } let qs = el('q-scratch'); if (qs) { qs.innerText = cu.quests.scratch ? "完成" : "未完"; qs.className = cu.quests.scratch ? "text-green" : "text-red"; } let qchat = el('q-chat'); if (qchat) { qchat.innerText = cu.quests.chat ? "完成" : "未完"; qchat.className = cu.quests.chat ? "text-green" : "text-red"; } let b = el('btn-claim-quest'); if (b) { if (cu.quests.claimed) { b.innerText = "已領取"; b.disabled = true; b.style.background = "#ccc"; } else if (cu.quests.check && cu.quests.scratch && cu.quests.chat) { b.innerText = "領取 $500"; b.disabled = false; b.style.background = "#28a745"; } else { b.innerText = "未達成"; b.disabled = true; b.style.background = "#ccc"; } } }
+  
+  window.claimQuest = async function() { cu.balance += 500; cu.quests.claimed = true; alert("✅ 成功領取懸賞 $500！"); await syncUser(); renderQuests(); };
+
+  window.checkIn = async function() { let t = new Date().toLocaleDateString('zh-TW', {timeZone: 'Asia/Taipei'}); let y = new Date(Date.now() - 86400000).toLocaleDateString('zh-TW', {timeZone: 'Asia/Taipei'}); if (cu.lastCheckInDate === t) return alert("今天已經簽到過了喔！"); cu.streakCount = (cu.lastCheckInDate === y) ? cu.streakCount + 1 : 1; cu.lastCheckInDate = t; cu.quests.check = true; let c = cu.streakCount; let b = c <= 6 ? c * 50 : 500; let m = ""; let rent = 0; if (c >= 7) { let n = []; while(n.length < 5) { let r = Math.floor(Math.random() * 100) + 1; if (!n.includes(r)) n.push(r); } n.sort((a,b) => a - b); cu.lotteryTickets.push(n.join(',')); m = ` 及 免費樂透 [${n.join(',')}]`; cu.streakCount = 0; } RE_DATA.forEach(r => { rent += r.r * (cu.re[r.id] || 0); }); cu.balance += (b + rent); alert(`✅ 連續簽到 ${c} 天，獲得 $${b}${m}\n${rent > 0 ? '🏠 房產為您帶來租金收入: $' + rent : ''}`); await syncUser(); renderProfile(); renderQuests(); };
+
+  window.sellItem = async function(u, id) { let p = STORE[id].float ? (mPrices[id] || STORE[id].p) : STORE[id].p; if (!confirm(`確定以 $${p} 賣給系統商店？`)) return; cu.inventory = cu.inventory.filter(i => i.uid !== u); cu.balance += p; await syncUser(); renderProfile(); };
+  window.buyRound = async function() { if (cu.jailTime && cu.jailTime > Date.now()) return alert("您還在避風頭中！"); if (cu.balance < 100) return alert("餘額不足"); cu.balance -= 100; await addVip(100); cu.nextScratchTime = 0; curTkt = null; await syncUser(); checkCooldown(); };
+  window.claimPrize = async function() { cu.balance += cu.pendingPrize; cu.pendingPrize = 0; await syncUser(); };
+  window.buyBlindBox = async function() { if (cu.balance < 500) return alert("餘額不足 $500！"); cu.balance -= 500; await addVip(500); let r = Math.random() * 100, m = "", b = 0; if (r < 1) { b = 5000; m = "最大獎 $5000"; window.sysBcast(`🏆 狂賀！【${cu.username}】盲盒開出 $5000！`); } else if (r < 5) { b = 3000; m = "中現金 $3000！"; } else if (r < 15) { b = 1000; m = "中現金 $1000"; } else if (r < 40) { b = 500; m = "回本 $500"; } else if (r < 70) { b = 200; m = "小虧剩 $200"; } else { b = 50; m = "安慰獎 $50"; } cu.balance += b; alert("🎁 " + m); await syncUser(); };
+  window.transferMoney = async function() { let t = el('transfer-target').value; let a = parseInt(el('transfer-amount').value); if (!t || !a || a <= 0 || cu.balance < a) return alert("輸入無效或餘額不足！"); try { let s = await getDoc(doc(db, "users", t)); if (!s.exists()) return alert("找不到此帳號"); cu.balance -= a; await syncUser(); let d = s.data(); d.balance += a; d.sysMsg = `收到【${cu.username}】的轉帳 $${a}`; await updateDoc(doc(db, "users", t), d); alert("轉帳成功！"); } catch (e) { alert("轉帳發生錯誤，請稍後再試！"); } };
+  window.bankAction = async function(type) { let amt = parseInt(el('bank-amount').value); if (!amt || amt <= 0) return alert("金額無效！"); if (type === 'deposit') { if (cu.balance < amt) return alert("現金不足！"); cu.balance -= amt; if (cu.bankBalance === 0) cu.lastInterestTime = Date.now(); cu.bankBalance += amt; alert(`✅ 存入 $${amt}！滿48小時產1.8%利息。`); } else { if (cu.bankBalance < amt) return alert("存款不足！"); cu.bankBalance -= amt; cu.balance += amt; alert(`✅ 提領 $${amt}！`); } el('bank-amount').value = ''; await syncUser(); if (!el('profile-section').classList.contains('hidden')) renderProfile(); };
+  window.logout = () => { location.reload(); };
+
+  function checkCooldown() { clearInterval(tmr); const p = () => { if (cu.pendingPrize > 0) { if (el('cooldown-text')) el('cooldown-text').classList.add('hidden'); if (el('ticket-grid')) el('ticket-grid').classList.add('hidden'); if (el('scratch-wrapper')) el('scratch-wrapper').classList.remove('hidden'); if (el('scratch-title')) el('scratch-title').innerText = '有獎金未領取'; return; } let l = cu.nextScratchTime - Date.now(); if (l <= 0) { if (el('cooldown-text')) el('cooldown-text').classList.add('hidden'); clearInterval(tmr); if (!curTkt) { if (el('ticket-grid')) el('ticket-grid').classList.remove('hidden'); if (el('scratch-wrapper')) el('scratch-wrapper').classList.add('hidden'); if (el('scratch-title')) el('scratch-title').innerText = '請挑選幸運刮刮樂'; } } else { if (el('cooldown-text')) el('cooldown-text').classList.remove('hidden'); if (!isNaN(l) && el('timer')) el('timer').innerText = new Date(l).toISOString().substr(11, 8); if (el('ticket-grid')) el('ticket-grid').classList.add('hidden'); if (el('scratch-wrapper')) el('scratch-wrapper').classList.remove('hidden'); if (el('scratch-title')) el('scratch-title').innerText = '刮刮樂'; if (el('scratch-result') && el('scratch-result').innerText !== '冷卻中') initScratchCanvas(); } }; p(); tmr = setInterval(p, 1000); }
+  function renderTickets() { let h = ''; for (let i = 1; i <= 10; i++) h += `<div class="ticket-option" onclick="window.pickTicket(${i})">幸運券<br>#${i}</div>`; if (el('ticket-grid')) el('ticket-grid').innerHTML = h; }
+  window.pickTicket = function(n) { curTkt = n; if (el('ticket-grid')) el('ticket-grid').classList.add('hidden'); if (el('scratch-wrapper')) el('scratch-wrapper').classList.remove('hidden'); if (el('scratch-title')) el('scratch-title').innerText = `已選 #${n}！請刮開`; initScratchCanvas(); };
+  window.playChanceDestiny = async function(t) { if (cu.balance < 30) return alert("金額不足"); cu.balance -= 30; let o = [ {m: "撿到錢得$100", v: 100}, {m: "紅包得$200", v: 200}, {m: "中發票得$50", v: 50}, {m: "扣$20", v: -20}, {m: "被罰扣$50", v: -50} ]; let r = o[Math.floor(Math.random() * o.length)]; cu.balance = Math.max(0, cu.balance + r.v); alert(r.m); await syncUser(); window.showSection('scratch-area'); };
+
+  function initChatRoom() { if (unChat) return; unChat = onSnapshot(query(collection(db, "messages"), orderBy("timestamp", "desc"), limit(40)), (snap) => { const b = el('chat-messages'); if (!b) return; b.innerHTML = ''; let msgs = []; snap.forEach(d => msgs.push(d.data())); msgs.reverse(); msgs.forEach(m => { let t = new Date(m.timestamp).toLocaleTimeString('zh-TW', {hour:'2-digit', minute:'2-digit'}); if (m.isSystem) { b.innerHTML += `<div style="margin-top:5px;"><div class="sys-broadcast">📢 ${m.text}</div></div>`; } else { let isMe = m.sender === cu.username; b.innerHTML += `<div style="text-align:${isMe?'right':'left'}; margin-top:5px;"><span style="font-size:11px;color:gray;">${m.sender} ${t}</span><br><div class="chat-bubble" style="background:${isMe?'#dcf8c6':'#fff'}; border:1px solid #ccc;">${m.text}</div></div>`; } }); b.scrollTop = b.scrollHeight; }, err => console.warn("Chat Error:", err.message)); }
+  window.sendChatMessage = async function() { let i = el('chat-input'); if (!i) return; let txt = i.value.trim(); if (!txt) return; i.value = ''; cu.quests.chat = true; try { await addDoc(collection(db, "messages"), {sender: cu.username, text: txt, timestamp: Date.now(), isSystem: false}); syncUser(false); } catch (e) { console.error("發送訊息失敗", e); } };
+  window.sysBcast = async function(msg) { try { await addDoc(collection(db, "messages"), {sender: "系統", text: msg, timestamp: Date.now(), isSystem: true}); } catch(e){} }
+
+  window.playDice = async function(c) { if (cu.jailTime > Date.now()) return alert("被通緝中不可遊玩！"); let b = parseInt(el('dice-bet').value); if (!b || b <= 0 || cu.balance < b) return alert("請輸入有效金額！"); cu.balance -= b; let r = Math.floor(Math.random() * 100) + 1; let res = r > 50 ? '大' : '小'; if (c === res) { cu.balance += b * 2; alert(`🎲 骰子擲出 [${r}] (${res})\n🎉 贏得 $${b * 2}！`); if (b * 2 >= 5000) window.sysBcast(`🎉 【${cu.username}】在猜大小豪賭贏走 $${b * 2}！`); } else { alert(`🎲 骰子擲出 [${r}] (${res})\n😭 輸了 $${b}。`); } await syncUser(); };
+
+  let g105 = {p: [], d: [], b: 0}; const cV = c => ['J','Q','K'].includes(c.r) ? 0.5 : (c.r === 'A' ? 1 : parseInt(c.r)); const cP = h => h.reduce((s, c) => s + cV(c), 0);
+  window.start105 = async function() { if (cu.jailTime > Date.now()) return alert("被通緝中不可遊玩！"); let b = parseInt(el('bet-105').value); if (!b || cu.balance < b) return alert("餘額不足或金額無效！"); cu.balance -= b; await syncUser(); g105.b = b; let d = []; ['♠','♥','♦','♣'].forEach(s => { ['A','2','3','4','5','6','7','8','9','10','J','Q','K'].forEach(r => { d.push({s: s, r: r}); }); }); d.sort(() => Math.random() - 0.5); g105.p = [d.pop()]; g105.d = [d.pop()]; g105.deck = d; if (el('setup-105')) el('setup-105').classList.add('hidden'); if (el('play-105')) el('play-105').classList.remove('hidden'); u105(); };
+  window.hit105 = function() { g105.p.push(g105.deck.pop()); u105(); if (cP(g105.p) > 10.5) e105("爆牌", 0); else if (g105.p.length == 5) e105("過五關", g105.b * 3); };
+  window.stand105 = function() { while (cP(g105.d) < 7 && g105.d.length < 5) g105.d.push(g105.deck.pop()); let p = cP(g105.p), d = cP(g105.d); u105(true); if (d > 10.5 || (p > d && g105.d.length < 5)) e105("贏了", g105.b * 2); else if (p == d && g105.d.length < 5) e105("平手", g105.b); else e105("輸了", 0); };
+  async function e105(m, p) { if (p > 0) { cu.balance += p; m += `，獲得 $${p}`; } alert(m); await syncUser(); if (el('setup-105')) el('setup-105').classList.remove('hidden'); if (el('play-105')) el('play-105').classList.add('hidden'); }
+  function u105(showD = false) { if (el('player-105')) el('player-105').innerText = `你 (${cP(g105.p)}點): ` + g105.p.map(c => c.s + c.r).join(' '); if (el('dealer-105')) el('dealer-105').innerText = showD ? (`莊家 (${cP(g105.d)}點): ` + g105.d.map(c => c.s + c.r).join(' ')) : (`莊家 (${cV(g105.d[0])}點): ${g105.d[0].s + g105.d[0].r} [暗牌]`); }
+
+  window.loadLeaderboard = async function() { let d = []; let snaps = await getDocs(query(collection(db, "users"))); snaps.forEach(s => { let u = s.data(); if (u.username !== '刮刮樂老闆') { let w = (u.balance || 0) + (u.bankBalance || 0); if (u.re) { w += (u.re[0] || 0) * RE_DATA[0].p; w += (u.re[1] || 0) * RE_DATA[1].p; w += (u.re[2] || 0) * RE_DATA[2].p; } d.push({n: u.username, w: w}); } }); d.sort((a, b) => b.w - a.w); let h = '<small>價值包含：現金、存款與房產估值</small><br>'; d.slice(0, 10).forEach((x, i) => { let icon = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : '#' + (i + 1))); h += `<div class="leaderboard-row"><span>${icon} ${x.n}</span><span>$${x.w}</span></div>`; }); if (el('leaderboard-list')) el('leaderboard-list').innerHTML = h; };
+
+  function getVipInfo(pts) { if(!pts) pts=0; if(pts>=10000) return { title:'金卡', class:'vip-gold', cd: 4 }; if(pts>=3000) return { title:'銀卡', class:'vip-silver', cd: 6 }; return { title:'銅卡', class:'vip-iron', cd: 8 }; }
+  async function addVip(amt) { if(!cu.vipPoints) cu.vipPoints = 0; cu.vipPoints += amt; }
+
+  window.adminUpdateMarket = async function() { let np = {}, ns = {}; for (let i in STORE) if (STORE[i].float) np[i] = Math.round(STORE[i].p * (0.5 + Math.random())); for (let k in STOCKS) ns[k] = Math.round(STOCKS[k].b * (0.5 + Math.random() * 1.5)); await setDoc(doc(db, "system", "market"), {prices: np, stocks: ns}); alert("市場與股市已更新完成！"); };
+  window.adminSendRedPacket = async function() { let c = 0, n = Date.now(); let snaps = await getDocs(collection(db, "users")); for (let d of snaps.docs) { let u = d.data(); if (u.username !== '刮刮樂老闆' && u.lastOnline && (n - u.lastOnline) < 80000) { u.balance += 500; u.sysMsg = "收到 $500 廣播紅包"; await updateDoc(d.ref, u); c++; } } window.sysBcast("🧧 老闆發放全服在線紅包 $500！快去檢查餘額！"); alert(`成功發放給 ${c} 名在線玩家。`); };
+  window.adminSpawnBoss = async function() { await setDoc(doc(db, "system", "worldBoss"), {active: true, hp: 10000, maxHp: 10000, participants: {}}); window.sysBcast("⚠️ 史詩級魔物入侵！快去首頁用卡片討伐，瓜分 10 萬獎金！"); alert("Boss 召喚成功！"); };
+  window.loadAdminData = async function() { let h = ''; let snaps = await getDocs(collection(db, "users")); snaps.forEach(d => { let u = d.data(); if (u.username !== '刮刮樂老闆') { h += `<div class="profile-box"><b>${u.username}</b> | 現金: $${u.balance} | 銀行: $${u.bankBalance || 0}</div>`; } }); if (el('admin-user-list')) el('admin-user-list').innerHTML = h; };
+  window.drawLottery = async function() { if(!confirm("確定現在進行樂透開獎？")) return; let w = []; while (w.length < 5) { let r = Math.floor(Math.random() * 100) + 1; if (!w.includes(r)) w.push(r); } w.sort((a, b) => a - b); let p = 0, j = []; let snaps = await getDocs(collection(db, "users")); for (let d of snaps.docs) { let u = d.data(); if (u.username !== '刮刮樂老闆' && u.lotteryTickets && u.lotteryTickets.length > 0) { let tw = 0; u.lotteryTickets.forEach(ts => { let t = typeof ts === 'string' ? ts.split(',').map(Number) : ts; let m = t.filter(x => w.includes(x)).length; if (m == 1) tw += 200; if (m == 2) tw += 500; if (m == 3) tw += 1200; if (m == 4) { tw += 5000; j.push(u.username); } if (m == 5) { tw += 8500; j.push(u.username); } }); u.balance += tw; u.lotteryTickets = []; u.sysMsg = `樂透開出 [${w.join(',')}]\n您總共對中 $${tw}`; p += tw; await updateDoc(d.ref, u); } } window.sysBcast(`🎲 樂透號碼開出 [${w.join(',')}]！全服總派發 $${p}`); if (j.length > 0) window.sysBcast(`👑 狂賀！天選之人【${j.join(',')}】幸運中大獎！`); alert("樂透開獎完畢！"); window.loadAdminData(); };
+</script>
+</body>
+</html>
